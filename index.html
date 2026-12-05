@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Open Sim Racing Academy — Car Handling & Racecraft</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="mobile-bar">
+    <strong>Open Sim Racing Academy</strong>
+    <button id="mobile-menu-btn" class="filter-pill">☰ Lessons</button>
+  </div>
+
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-row">
+          <div class="brand-mark">SR</div>
+          <div>
+            <h1>Open Sim Racing Academy</h1>
+            <div class="brand-sub">Car Handling (L1–L4) · Racecraft (L5)</div>
+          </div>
+        </div>
+        <div class="progress-box">
+          <div class="progress-meta">
+            <span id="progress-text">0 / 22 lessons</span>
+            <span id="progress-pct">0%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="progress-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sidebar-controls">
+        <input type="search" id="search-input" class="search-input" placeholder="Search lessons (e.g. trail braking, MRP)..." />
+        <div class="filter-pills" id="filter-pills"></div>
+      </div>
+
+      <nav class="nav-scroll" id="nav-list"></nav>
+
+      <div class="sidebar-footer">
+        <button id="export-btn" class="btn-ghost">Export JSON</button>
+        <button id="import-btn" class="btn-ghost">Import JSON</button>
+        <input type="file" id="import-file" accept=".json" style="display:none" />
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="main-inner" id="main-content"></div>
+    </main>
+  </div>
+
+  <script src="diagrams.js"></script>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
