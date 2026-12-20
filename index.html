@@ -3,52 +3,55 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#121519" />
   <title>Open Sim Racing Academy — Car Handling & Racecraft</title>
+  <link rel="preload" href="fonts/archivo-variable.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="mobile-bar">
-    <strong>Open Sim Racing Academy</strong>
-    <button id="mobile-menu-btn" class="filter-pill">☰ Lessons</button>
-  </div>
+  <a class="skip-link" href="#main-content">Skip to lesson</a>
+
+  <header class="mobile-bar">
+    <span class="wordmark">Open Sim Racing Academy</span>
+    <button id="mobile-menu-btn" class="menu-btn" aria-expanded="false" aria-controls="sidebar">
+      <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18"><path d="M3 5.5h14M3 10h14M3 14.5h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>
+      Lessons <span class="menu-count" id="menu-count"></span>
+    </button>
+  </header>
 
   <div class="app-shell">
-    <aside class="sidebar" id="sidebar">
+    <aside class="sidebar" id="sidebar" aria-label="Lessons">
       <div class="brand">
-        <div class="brand-row">
-          <div class="brand-mark">SR</div>
-          <div>
-            <h1>Open Sim Racing Academy</h1>
-            <div class="brand-sub">Car Handling (L1–L4) · Racecraft (L5)</div>
-          </div>
-        </div>
-        <div class="progress-box">
-          <div class="progress-meta">
-            <span id="progress-text">0 / 22 lessons</span>
-            <span id="progress-pct">0%</span>
-          </div>
-          <div class="progress-track">
-            <div class="progress-fill" id="progress-fill"></div>
-          </div>
-        </div>
+        <span class="wordmark">Open Sim Racing Academy</span>
+        <div class="sectors" id="sectors" aria-hidden="true"></div>
+        <p class="progress-text" id="progress-text"></p>
       </div>
 
       <div class="sidebar-controls">
-        <input type="search" id="search-input" class="search-input" placeholder="Search lessons (e.g. trail braking, MRP)..." />
-        <div class="filter-pills" id="filter-pills"></div>
+        <label class="search">
+          <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16"><circle cx="8.5" cy="8.5" r="5.5" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M12.6 12.6 17 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span class="visually-hidden">Search lessons</span>
+          <input type="search" id="search-input" placeholder="Search: trail braking, MRP…" autocomplete="off" />
+        </label>
+        <div class="filters" id="filter-pills" role="group" aria-label="Filter by level"></div>
       </div>
 
-      <nav class="nav-scroll" id="nav-list"></nav>
+      <nav class="nav-scroll" id="nav-list" aria-label="Lesson list"></nav>
 
       <div class="sidebar-footer">
-        <button id="export-btn" class="btn-ghost">Export JSON</button>
-        <button id="import-btn" class="btn-ghost">Import JSON</button>
-        <input type="file" id="import-file" accept=".json" style="display:none" />
+        <div class="footer-actions">
+          <button id="export-btn" class="btn-quiet">Export progress</button>
+          <button id="import-btn" class="btn-quiet">Import progress</button>
+        </div>
+        <p class="footer-status" id="footer-status" role="status"></p>
+        <input type="file" id="import-file" accept=".json,application/json" hidden />
       </div>
     </aside>
+    <div class="scrim" id="scrim" hidden></div>
 
-    <main class="main">
-      <div class="main-inner" id="main-content"></div>
+    <main class="main" id="main">
+      <div class="main-inner" id="main-content" tabindex="-1"></div>
     </main>
   </div>
 

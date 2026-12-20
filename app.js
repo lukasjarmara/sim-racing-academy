@@ -4,25 +4,33 @@
   const lessons = window.ACADEMY_LESSONS;
   const diagrams = window.ACADEMY_DIAGRAMS || {};
 
+  const ICONS = {
+    check: '<svg aria-hidden="true" viewBox="0 0 16 16" width="12" height="12"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    external: '<svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13"><path d="M6.5 3.5h-3v9h9v-3M9.5 3.5h3v3M12.5 3.5 7.5 8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    prev: '<svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    next: '<svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+  };
+
+  const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const levelNumber = lvl => lvl.id.replace(/^L/, "");
+  const levelLabel = lvl => lvl.name.replace(/^Level \d+:\s*/, "");
+
+  function normalizeState(parsed) {
+    const activeId = parsed && lessons.some(l => l.id === parsed.activeLessonId) ? parsed.activeLessonId : lessons[0].id;
+    return {
+      completedLessons: (parsed && parsed.completedLessons) || {},
+      completedDrills: (parsed && parsed.completedDrills) || {},
+      notes: (parsed && parsed.notes) || {},
+      activeLessonId: activeId
+    };
+  }
+
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        return {
-          completedLessons: parsed.completedLessons || {},
-          completedDrills: parsed.completedDrills || {},
-          notes: parsed.notes || {},
-          activeLessonId: parsed.activeLessonId || lessons[0].id
-        };
-      }
+      if (raw) return normalizeState(JSON.parse(raw));
     } catch (_) {}
-    return {
-      completedLessons: {},
-      completedDrills: {},
-      notes: {},
-      activeLessonId: lessons[0].id
-    };
+    return normalizeState(null);
   }
 
   let state = loadState();
@@ -33,107 +41,153 @@
   function saveState() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   const els = {
     sidebar: document.getElementById("sidebar"),
+    scrim: document.getElementById("scrim"),
+    main: document.getElementById("main"),
     navList: document.getElementById("nav-list"),
+    sectors: document.getElementById("sectors"),
     progressText: document.getElementById("progress-text"),
-    progressPct: document.getElementById("progress-pct"),
-    progressFill: document.getElementById("progress-fill"),
+    menuCount: document.getElementById("menu-count"),
     searchInput: document.getElementById("search-input"),
     filterPills: document.getElementById("filter-pills"),
     mainContent: document.getElementById("main-content"),
     mobileMenuBtn: document.getElementById("mobile-menu-btn"),
     exportBtn: document.getElementById("export-btn"),
     importBtn: document.getElementById("import-btn"),
-    importFile: document.getElementById("import-file")
+    importFile: document.getElementById("import-file"),
+    footerStatus: document.getElementById("footer-status")
   };
 
-  function getLevelObj(levelId) {
-    return levels.find(l => l.id === levelId) || levels[0];
-  }
+  const getLevelObj = levelId => levels.find(l => l.id === levelId) || levels[0];
+  const lessonFromHash = () => {
+    const id = decodeURIComponent(location.hash.slice(1));
+    return lessons.some(l => l.id === id) ? id : null;
+  };
+
+  /* ---------- Progress ---------- */
 
   function updateProgress() {
     const total = lessons.length;
     const done = lessons.filter(l => state.completedLessons[l.id]).length;
-    const pct = Math.round((done / total) * 100);
-    els.progressText.textContent = `${done} / ${total} lessons`;
-    els.progressPct.textContent = `${pct}%`;
-    els.progressFill.style.width = `${pct}%`;
+    els.progressText.textContent = done === total ? `All ${total} lessons complete` : `${done} of ${total} lessons complete`;
+    els.menuCount.textContent = `${done}/${total}`;
+
+    els.sectors.innerHTML = levels.map(lvl => `
+      <span class="sector-group">
+        ${lessons.filter(l => l.level === lvl.id).map(l => `
+          <span class="sector ${state.completedLessons[l.id] ? "is-done" : ""} ${l.id === state.activeLessonId ? "is-current" : ""}" title="${escapeHtml(`${l.id} ${l.title}`)}" data-id="${l.id}"></span>
+        `).join("")}
+      </span>
+    `).join("");
   }
 
-  function renderFilterPills() {
-    const items = [{ id: "ALL", label: "All" }, ...levels.map(l => ({ id: l.id, label: l.id }))];
-    els.filterPills.innerHTML = items.map(item => `
-      <button class="filter-pill ${activeFilter === item.id ? "active" : ""}" data-filter="${item.id}">
-        ${item.label}
-      </button>
-    `).join("");
+  /* ---------- Sidebar ---------- */
 
-    els.filterPills.querySelectorAll(".filter-pill").forEach(btn => {
-      btn.addEventListener("click", () => {
-        activeFilter = btn.dataset.filter;
-        renderFilterPills();
-        renderSidebar();
-      });
-    });
+  function renderFilterPills() {
+    const items = [{ id: "ALL", label: "All", full: "All levels" }, ...levels.map(l => ({ id: l.id, label: levelNumber(l), full: l.name }))];
+    els.filterPills.innerHTML = items.map(item => `
+      <button class="filter" data-filter="${item.id}" aria-pressed="${activeFilter === item.id}" title="${escapeHtml(item.full)}" aria-label="${escapeHtml(item.full)}">${item.label}</button>
+    `).join("");
   }
 
   function renderSidebar() {
     const q = searchQuery.trim().toLowerCase();
     const html = levels.map(lvl => {
       if (activeFilter !== "ALL" && activeFilter !== lvl.id) return "";
-      const groupLessons = lessons.filter(l => {
-        if (l.level !== lvl.id) return false;
-        if (!q) return true;
-        return (
-          l.title.toLowerCase().includes(q) ||
-          l.subtitle.toLowerCase().includes(q) ||
-          l.id.toLowerCase().includes(q) ||
-          l.summary.toLowerCase().includes(q)
-        );
-      });
+      const levelLessons = lessons.filter(l => l.level === lvl.id);
+      const groupLessons = levelLessons.filter(l => !q ||
+        l.title.toLowerCase().includes(q) ||
+        l.subtitle.toLowerCase().includes(q) ||
+        l.id.toLowerCase().includes(q) ||
+        l.summary.toLowerCase().includes(q));
       if (!groupLessons.length) return "";
-      const doneInLevel = groupLessons.filter(l => state.completedLessons[l.id]).length;
+      const doneInLevel = levelLessons.filter(l => state.completedLessons[l.id]).length;
       return `
-        <div class="level-group">
-          <div class="level-header">
-            <span>${lvl.name}</span>
-            <span class="level-count">${doneInLevel}/${groupLessons.length}</span>
-          </div>
-          ${groupLessons.map(l => {
-            const isDone = !!state.completedLessons[l.id];
-            const isActive = l.id === state.activeLessonId;
-            return `
-              <button class="lesson-item ${isDone ? "done" : ""} ${isActive ? "active" : ""}" data-id="${l.id}">
-                <span class="lesson-check">${isDone ? "✓" : ""}</span>
-                <span><span class="lesson-code">${l.id}</span>${l.title}</span>
-              </button>
-            `;
-          }).join("")}
-        </div>
+        <section class="level-group" aria-labelledby="lvl-${lvl.id}">
+          <h2 class="level-header" id="lvl-${lvl.id}">
+            <span><span class="level-num">${levelNumber(lvl)}</span>${escapeHtml(levelLabel(lvl))}</span>
+            <span class="level-count" aria-label="${doneInLevel} of ${levelLessons.length} complete">${doneInLevel}/${levelLessons.length}</span>
+          </h2>
+          <ul class="lesson-list">
+            ${groupLessons.map(l => {
+              const isDone = !!state.completedLessons[l.id];
+              const isActive = l.id === state.activeLessonId;
+              return `
+                <li>
+                  <a class="lesson-item ${isDone ? "done" : ""}" href="#${l.id}" ${isActive ? 'aria-current="page"' : ""}>
+                    <span class="lesson-code">${l.id}</span>
+                    <span class="lesson-name">${escapeHtml(l.title)}</span>
+                    <span class="lesson-check">${isDone ? `${ICONS.check}<span class="visually-hidden">completed</span>` : ""}</span>
+                  </a>
+                </li>
+              `;
+            }).join("")}
+          </ul>
+        </section>
       `;
     }).join("");
 
-    els.navList.innerHTML = html || `<div style="padding:16px;color:var(--text-dim);font-size:13px;">No lessons match "${q}".</div>`;
-
-    els.navList.querySelectorAll(".lesson-item").forEach(btn => {
-      btn.addEventListener("click", () => {
-        selectLesson(btn.dataset.id);
-        els.sidebar.classList.remove("open");
-      });
-    });
+    els.navList.innerHTML = html || `
+      <div class="nav-empty">
+        <p>No lessons match “${escapeHtml(searchQuery.trim())}”.</p>
+        <button class="btn-quiet" id="clear-search">Clear search</button>
+      </div>`;
   }
 
-  function selectLesson(id) {
-    state.activeLessonId = id;
-    activeVideoIndex = 0;
-    saveState();
-    renderSidebar();
-    renderMain();
-    document.querySelector(".main").scrollTop = 0;
+  /* ---------- Lesson ---------- */
+
+  function videoUrls(video) {
+    const params = new URLSearchParams({ rel: "0" });
+    if (video.start > 0) params.set("start", String(video.start));
+    if (video.end > 0) params.set("end", String(video.end));
+    return {
+      embed: `https://www.youtube-nocookie.com/embed/${video.id}?${params.toString()}`,
+      direct: `https://www.youtube.com/watch?v=${video.id}${video.start > 0 ? `&t=${video.start}s` : ""}`
+    };
+  }
+
+  const videoLength = v => v.scope === "segment" ? `Watch ${v.rangeLabel}` : (v.duration || "");
+
+  function renderVideoInfo(lesson) {
+    const v = lesson.videos[activeVideoIndex] || lesson.videos[0];
+    const urls = videoUrls(v);
+    const openLabel = v.start > 0 ? `Open at ${v.rangeLabel.split("–")[0]} on YouTube` : "Open on YouTube";
+    return `
+      <div class="video-meta">
+        <p><strong>${escapeHtml(v.title)}</strong> <span class="video-author">${escapeHtml(v.author)}</span></p>
+        <a class="yt-link" href="${urls.direct}" target="_blank" rel="noopener noreferrer">${openLabel}${ICONS.external}</a>
+      </div>
+    `;
+  }
+
+  function drillHtml(d) {
+    const checked = !!state.completedDrills[d.id];
+    return `
+      <li>
+        <label class="drill ${checked ? "checked" : ""}">
+          <input type="checkbox" data-drill="${d.id}" ${checked ? "checked" : ""} />
+          <span class="drill-box" aria-hidden="true">${ICONS.check}</span>
+          <span class="drill-body">
+            <span class="drill-title">${escapeHtml(d.title)}</span>
+            <span class="drill-desc">${escapeHtml(d.desc)}</span>
+            <span class="drill-goal">${escapeHtml(d.goal)}</span>
+          </span>
+        </label>
+      </li>
+    `;
+  }
+
+  function completeBtnHtml(isDone) {
+    return isDone
+      ? `${ICONS.check}<span>Completed</span>`
+      : `<span>Mark lesson complete</span>`;
   }
 
   function renderMain() {
@@ -142,205 +196,259 @@
     const lvl = getLevelObj(lesson.level);
     const isDone = !!state.completedLessons[lesson.id];
     const currentVideo = lesson.videos[activeVideoIndex] || lesson.videos[0];
-    const embedParams = new URLSearchParams({ rel: "0" });
-    if (currentVideo.start && currentVideo.start > 0) embedParams.set("start", String(currentVideo.start));
-    if (currentVideo.end && currentVideo.end > 0) embedParams.set("end", String(currentVideo.end));
-    const embedUrl = `https://www.youtube-nocookie.com/embed/${currentVideo.id}?${embedParams.toString()}`;
-    const ytDirectUrl = `https://www.youtube.com/watch?v=${currentVideo.id}${currentVideo.start && currentVideo.start > 0 ? `&t=${currentVideo.start}s` : ""}`;
     const diag = lesson.diagram ? diagrams[lesson.diagram] : null;
     const prevLesson = idx > 0 ? lessons[idx - 1] : null;
     const nextLesson = idx < lessons.length - 1 ? lessons[idx + 1] : null;
+    const drillsDone = lesson.drills.filter(d => state.completedDrills[d.id]).length;
+
+    document.title = `${lesson.id} ${lesson.title} — Open Sim Racing Academy`;
 
     els.mainContent.innerHTML = `
-      <div class="lesson-top">
-        <div>
-          <div class="badges">
-            <span class="badge ${lvl.badgeClass}">${lvl.track} · ${lvl.id}</span>
-            <span class="badge badge-meta">Lesson ${lesson.id}</span>
-            <span class="badge badge-meta">${lesson.duration}</span>
-          </div>
-          <h2 class="lesson-title">${lesson.title}</h2>
-          <p class="lesson-subtitle">${lesson.subtitle}</p>
+      <header class="lesson-head">
+        <div class="door-number" aria-hidden="true">${lesson.id}</div>
+        <div class="lesson-head-text">
+          <p class="lesson-level">${escapeHtml(lvl.name)}</p>
+          <h1 class="lesson-title"><span class="visually-hidden">Lesson ${lesson.id}: </span>${escapeHtml(lesson.title)}</h1>
+          <p class="lesson-subtitle">${escapeHtml(lesson.subtitle)}</p>
         </div>
-        <button id="toggle-complete" class="complete-btn ${isDone ? "is-done" : ""}">
-          <span>${isDone ? "✓ Completed" : "Mark Complete"}</span>
-        </button>
-      </div>
+        <div class="lesson-head-bar">
+          <span class="lesson-duration">${escapeHtml(lesson.duration)}</span>
+          <button id="toggle-complete" class="complete-btn ${isDone ? "is-done" : ""}" aria-pressed="${isDone}">${completeBtnHtml(isDone)}</button>
+        </div>
+      </header>
 
-      <!-- Videos -->
-      <section class="card">
-        <div class="section-label">
-          <span>Curated Video Lessons (${lesson.videos.length})</span>
-          <span>${currentVideo.author}</span>
-        </div>
-        ${lesson.videos.length > 1 ? `
-          <div class="video-tabs">
-            ${lesson.videos.map((v, i) => `
-              <button class="video-tab ${i === activeVideoIndex ? "active" : ""}" data-vidx="${i}">
-                <span>${i + 1}. ${v.title}</span>
-                <span class="v-pill ${v.scope === "segment" ? "v-pill-seg" : "v-pill-full"}">${v.rangeLabel || v.duration || ""}</span>
-              </button>
-            `).join("")}
-          </div>
-        ` : ""}
+      <section class="block block-video" aria-label="Videos">
         <div class="video-frame-wrap">
           <iframe
-            src="${embedUrl}"
-            title="${currentVideo.title}"
+            id="video-frame"
+            src="${videoUrls(currentVideo).embed}"
+            title="${escapeHtml(currentVideo.title)} — ${escapeHtml(currentVideo.author)}"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             referrerpolicy="strict-origin-when-cross-origin"
             allowfullscreen>
           </iframe>
         </div>
-        <div class="video-bar">
-          <span>
-            <strong>${currentVideo.title}</strong> — ${currentVideo.author}
-            <span class="v-pill ${currentVideo.scope === "segment" ? "v-pill-seg" : "v-pill-full"}" style="margin-left:6px;">
-              ${currentVideo.scope === "segment" ? `Watch ${currentVideo.rangeLabel}` : `Full video · ${currentVideo.duration}`}
-            </span>
-          </span>
-          <a class="yt-link" href="${ytDirectUrl}" target="_blank" rel="noopener noreferrer">
-            ${currentVideo.start && currentVideo.start > 0 ? `Open at ${currentVideo.rangeLabel.split("–")[0]} on YouTube ↗` : "Watch on YouTube ↗"}
-          </a>
-        </div>
+        ${lesson.videos.length > 1 ? `
+          <ol class="playlist">
+            ${lesson.videos.map((v, i) => `
+              <li>
+                <button class="playlist-item" data-vidx="${i}" ${i === activeVideoIndex ? 'aria-current="true"' : ""}>
+                  <span class="pl-num">${i + 1}</span>
+                  <span class="pl-title">${escapeHtml(v.title)}<span class="pl-author">${escapeHtml(v.author)}</span></span>
+                  <span class="pl-len ${v.scope === "segment" ? "is-segment" : ""}">${escapeHtml(videoLength(v))}</span>
+                </button>
+              </li>
+            `).join("")}
+          </ol>
+        ` : `<p class="single-len ${currentVideo.scope === "segment" ? "is-segment" : ""}">${escapeHtml(videoLength(currentVideo))}</p>`}
+        <div id="video-info">${renderVideoInfo(lesson)}</div>
       </section>
 
-      <!-- Coaching Notes -->
-      <section class="card">
-        <div class="section-label"><span>Core Physics &amp; Coaching Breakdown</span></div>
-        <div class="prose">${lesson.summary}</div>
-        <div class="telemetry-callout">
-          <div class="tc-title">Telemetry &amp; FFB Cue</div>
-          <div>${lesson.telemetryCue}</div>
-        </div>
+      <section class="block prose" aria-label="Coaching notes">
+        ${lesson.summary}
       </section>
+
+      <aside class="cue" aria-labelledby="cue-title">
+        <h2 class="cue-title" id="cue-title">Telemetry and FFB cue</h2>
+        <p>${lesson.telemetryCue}</p>
+      </aside>
 
       ${diag ? `
-        <section class="card">
-          <div class="section-label"><span>Technical Diagram</span></div>
-          <div class="diagram-box">
-            ${diag.svg}
-            <p class="diagram-caption">${diag.caption}</p>
-          </div>
-        </section>
+        <figure class="block diagram">
+          <div class="diagram-art">${diag.svg}</div>
+          <figcaption>${diag.caption}</figcaption>
+        </figure>
       ` : ""}
 
-      <!-- Common Mistakes -->
-      <section class="card">
-        <div class="section-label"><span>Common Mistakes &amp; Fixes</span></div>
-        <div class="mistakes-list">
+      <section class="block" aria-labelledby="mistakes-title">
+        <h2 class="block-title" id="mistakes-title">Common mistakes</h2>
+        <div class="mistakes" role="table" aria-label="Mistakes and fixes">
+          <div class="mistakes-head" role="row">
+            <span role="columnheader">What slows you down</span>
+            <span role="columnheader">Fix</span>
+          </div>
           ${lesson.mistakes.map(m => `
-            <div class="mistake-row">
-              <div>
-                <div class="mistake-bad-label">✕ What slows you down</div>
-                <p>${m.bad}</p>
-              </div>
-              <div>
-                <div class="mistake-fix-label">✓ Coaching Fix</div>
-                <p>${m.fix}</p>
-              </div>
+            <div class="mistake" role="row">
+              <p class="mistake-bad" role="cell"><span class="m-label">What slows you down</span>${m.bad}</p>
+              <p class="mistake-fix" role="cell"><span class="m-label">Fix</span>${m.fix}</p>
             </div>
           `).join("")}
         </div>
       </section>
 
-      <!-- Practice Drills -->
-      <section class="card">
-        <div class="section-label"><span>On-Track Practice Drills</span><span>Click to check off</span></div>
-        <div class="drill-list">
-          ${lesson.drills.map(d => {
-            const checked = !!state.completedDrills[d.id];
-            return `
-              <div class="drill-item ${checked ? "checked" : ""}" data-drill="${d.id}">
-                <div class="drill-box">${checked ? "✓" : ""}</div>
-                <div>
-                  <div class="drill-title">${d.title}</div>
-                  <div class="drill-desc">${d.desc}</div>
-                  <span class="drill-goal">${d.goal}</span>
-                </div>
-              </div>
-            `;
-          }).join("")}
+      <section class="block" aria-labelledby="drills-title">
+        <div class="block-title-row">
+          <h2 class="block-title" id="drills-title">Drills</h2>
+          <span class="block-count" id="drill-count">${drillsDone}/${lesson.drills.length} done</span>
         </div>
+        <ul class="drills">
+          ${lesson.drills.map(drillHtml).join("")}
+        </ul>
       </section>
 
-      <!-- Personal Notes -->
-      <section class="card">
-        <div class="section-label"><span>Your Track &amp; Car Notes</span><span>Auto-saved locally</span></div>
-        <textarea id="lesson-notes" class="notes-area" placeholder="Jot down brake markers, car/track lap times, brake bias settings, or takeaways...">${state.notes[lesson.id] || ""}</textarea>
+      <section class="block" aria-labelledby="notes-title">
+        <div class="block-title-row">
+          <h2 class="block-title"><label for="lesson-notes" id="notes-title">Your notes</label></h2>
+          <span class="block-count" id="notes-status">Saved in this browser</span>
+        </div>
+        <textarea id="lesson-notes" class="notes" rows="5" placeholder="Brake markers, lap times, brake bias, what clicked…">${escapeHtml(state.notes[lesson.id] || "")}</textarea>
       </section>
 
-      <!-- Prev / Next -->
-      <div class="lesson-nav">
-        <button class="nav-btn" id="prev-btn" ${prevLesson ? "" : "disabled"}>
-          <span class="nav-btn-dir">← Previous Lesson</span>
-          <span class="nav-btn-name">${prevLesson ? `${prevLesson.id} ${prevLesson.title}` : "Start of Academy"}</span>
-        </button>
-        <button class="nav-btn next" id="next-btn" ${nextLesson ? "" : "disabled"}>
-          <span class="nav-btn-dir">Next Lesson →</span>
-          <span class="nav-btn-name">${nextLesson ? `${nextLesson.id} ${nextLesson.title}` : "End of Academy"}</span>
-        </button>
-      </div>
+      <nav class="lesson-nav" aria-label="Previous and next lesson">
+        ${prevLesson ? `
+          <a class="nav-btn" href="#${prevLesson.id}" rel="prev">
+            <span class="nav-btn-dir">${ICONS.prev}Previous</span>
+            <span class="nav-btn-name"><span class="nav-code">${prevLesson.id}</span>${escapeHtml(prevLesson.title)}</span>
+          </a>` : "<span></span>"}
+        ${nextLesson ? `
+          <a class="nav-btn next" href="#${nextLesson.id}" rel="next">
+            <span class="nav-btn-dir">Next${ICONS.next}</span>
+            <span class="nav-btn-name"><span class="nav-code">${nextLesson.id}</span>${escapeHtml(nextLesson.title)}</span>
+          </a>` : ""}
+      </nav>
     `;
 
-    // Bind events
-    document.getElementById("toggle-complete").addEventListener("click", () => {
-      state.completedLessons[lesson.id] = !state.completedLessons[lesson.id];
+    bindMain(lesson);
+  }
+
+  function bindMain(lesson) {
+    const completeBtn = document.getElementById("toggle-complete");
+    completeBtn.addEventListener("click", () => {
+      const nowDone = !state.completedLessons[lesson.id];
+      if (nowDone) state.completedLessons[lesson.id] = true;
+      else delete state.completedLessons[lesson.id];
       saveState();
+      completeBtn.classList.toggle("is-done", nowDone);
+      completeBtn.setAttribute("aria-pressed", String(nowDone));
+      completeBtn.innerHTML = completeBtnHtml(nowDone);
       updateProgress();
       renderSidebar();
-      renderMain();
     });
 
-    els.mainContent.querySelectorAll(".video-tab").forEach(btn => {
+    els.mainContent.querySelectorAll(".playlist-item").forEach(btn => {
       btn.addEventListener("click", () => {
         activeVideoIndex = Number(btn.dataset.vidx);
-        renderMain();
+        const v = lesson.videos[activeVideoIndex];
+        const frame = document.getElementById("video-frame");
+        frame.src = videoUrls(v).embed;
+        frame.title = `${v.title} — ${v.author}`;
+        els.mainContent.querySelectorAll(".playlist-item").forEach(b => {
+          if (b === btn) b.setAttribute("aria-current", "true");
+          else b.removeAttribute("aria-current");
+        });
+        document.getElementById("video-info").innerHTML = renderVideoInfo(lesson);
       });
     });
 
-    els.mainContent.querySelectorAll(".drill-item").forEach(item => {
-      item.addEventListener("click", () => {
-        const did = item.dataset.drill;
-        state.completedDrills[did] = !state.completedDrills[did];
+    els.mainContent.querySelectorAll(".drill input").forEach(input => {
+      input.addEventListener("change", () => {
+        const did = input.dataset.drill;
+        if (input.checked) state.completedDrills[did] = true;
+        else delete state.completedDrills[did];
         saveState();
-        renderMain();
+        input.closest(".drill").classList.toggle("checked", input.checked);
+        const done = lesson.drills.filter(d => state.completedDrills[d.id]).length;
+        document.getElementById("drill-count").textContent = `${done}/${lesson.drills.length} done`;
       });
     });
 
+    const notesStatus = document.getElementById("notes-status");
     document.getElementById("lesson-notes").addEventListener("input", e => {
-      state.notes[lesson.id] = e.target.value;
-      saveState();
+      if (e.target.value) state.notes[lesson.id] = e.target.value;
+      else delete state.notes[lesson.id];
+      notesStatus.textContent = saveState() ? "Saved in this browser" : "Not saved: browser storage is unavailable";
     });
+  }
 
-    if (prevLesson) {
-      document.getElementById("prev-btn").addEventListener("click", () => selectLesson(prevLesson.id));
+  function selectLesson(id, { focus = false } = {}) {
+    if (!lessons.some(l => l.id === id)) return;
+    const changed = id !== state.activeLessonId || !els.mainContent.innerHTML;
+    state.activeLessonId = id;
+    saveState();
+    if (changed) {
+      activeVideoIndex = 0;
+      renderMain();
+      els.main.scrollTop = 0;
+      window.scrollTo(0, 0);
     }
-    if (nextLesson) {
-      document.getElementById("next-btn").addEventListener("click", () => selectLesson(nextLesson.id));
+    updateProgress();
+    renderSidebar();
+    if (focus) els.mainContent.focus({ preventScroll: true });
+  }
+
+  /* ---------- Drawer (mobile) ---------- */
+
+  const mobileQuery = window.matchMedia("(max-width: 900px)");
+
+  function setDrawer(open) {
+    els.sidebar.classList.toggle("open", open);
+    els.scrim.hidden = !open;
+    els.mobileMenuBtn.setAttribute("aria-expanded", String(open));
+    document.body.classList.toggle("drawer-open", open);
+    if (open) {
+      const current = els.navList.querySelector('[aria-current="page"]');
+      (current || els.searchInput).focus({ preventScroll: false });
     }
   }
 
-  // Search
+  els.mobileMenuBtn.addEventListener("click", () => setDrawer(!els.sidebar.classList.contains("open")));
+  els.scrim.addEventListener("click", () => setDrawer(false));
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && els.sidebar.classList.contains("open")) {
+      setDrawer(false);
+      els.mobileMenuBtn.focus();
+    }
+  });
+  mobileQuery.addEventListener("change", () => setDrawer(false));
+
+  /* ---------- Events ---------- */
+
+  window.addEventListener("hashchange", () => {
+    const id = lessonFromHash();
+    if (!id) return;
+    const fromDrawer = els.sidebar.classList.contains("open");
+    if (fromDrawer) setDrawer(false);
+    selectLesson(id, { focus: true });
+  });
+
   els.searchInput.addEventListener("input", e => {
     searchQuery = e.target.value;
     renderSidebar();
   });
 
-  // Mobile toggle
-  els.mobileMenuBtn.addEventListener("click", () => {
-    els.sidebar.classList.toggle("open");
+  els.filterPills.addEventListener("click", e => {
+    const btn = e.target.closest(".filter");
+    if (!btn) return;
+    activeFilter = btn.dataset.filter;
+    renderFilterPills();
+    renderSidebar();
   });
 
-  // Export / Import Progress
+  els.navList.addEventListener("click", e => {
+    if (e.target.closest("#clear-search")) {
+      searchQuery = "";
+      els.searchInput.value = "";
+      renderSidebar();
+      els.searchInput.focus();
+    }
+  });
+
+  els.sectors.addEventListener("click", e => {
+    const cell = e.target.closest(".sector");
+    if (cell) location.hash = cell.dataset.id;
+  });
+
   els.exportBtn.addEventListener("click", () => {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = "sim-racing-academy-progress.json";
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    els.footerStatus.textContent = "Progress exported.";
   });
 
   els.importBtn.addEventListener("click", () => els.importFile.click());
@@ -351,26 +459,33 @@
     reader.onload = () => {
       try {
         const parsed = JSON.parse(reader.result);
-        state = {
-          completedLessons: parsed.completedLessons || {},
-          completedDrills: parsed.completedDrills || {},
-          notes: parsed.notes || {},
-          activeLessonId: parsed.activeLessonId || lessons[0].id
-        };
+        if (!parsed || typeof parsed !== "object" || !("completedLessons" in parsed || "completedDrills" in parsed || "notes" in parsed)) {
+          throw new Error("shape");
+        }
+        state = normalizeState(parsed);
         saveState();
+        activeVideoIndex = 0;
+        if (location.hash.slice(1) !== state.activeLessonId) history.replaceState(null, "", `#${state.activeLessonId}`);
+        renderMain();
         updateProgress();
         renderSidebar();
-        renderMain();
+        els.footerStatus.textContent = "Progress imported.";
       } catch (_) {
-        alert("Invalid progress JSON file.");
+        els.footerStatus.textContent = "Import failed: choose a progress file exported from this site.";
       }
+      els.importFile.value = "";
     };
     reader.readAsText(file);
   });
 
-  // Init
-  updateProgress();
+  /* ---------- Init ---------- */
+
+  const initial = lessonFromHash();
+  if (initial) state.activeLessonId = initial;
+  else history.replaceState(null, "", `#${state.activeLessonId}`);
+  saveState();
   renderFilterPills();
-  renderSidebar();
   renderMain();
+  updateProgress();
+  renderSidebar();
 })();
