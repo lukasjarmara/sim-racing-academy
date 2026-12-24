@@ -428,6 +428,20 @@ button {
   color: var(--muted);
 }
 
+.footer-maker {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.footer-maker a {
+  color: inherit;
+}
+
+.footer-maker a:hover {
+  color: var(--chalk);
+}
+
 /* ---------- Lesson header ---------- */
 
 .lesson-head {
